@@ -1,0 +1,17 @@
+{
+  "name": "photo-to-meme-video",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Self-hosted Cloudflare Worker that puts the person from one photo into a short meme template video with an AI video model.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "typescript": "^5.7.0",
+    "wrangler": "^4.50.0"
+  }
+}

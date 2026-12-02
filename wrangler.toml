@@ -1,0 +1,19 @@
+name = "photo-to-meme-video"
+main = "src/index.ts"
+compatibility_date = "2026-11-30"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# Private bucket for uploaded photos and templates. Create it once:
+#   npx wrangler r2 bucket create photo-to-meme-video-media
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "photo-to-meme-video-media"
+
+# Secrets (never put them in this file):
+#   npx wrangler secret put KIE_API_KEY
+#   npx wrangler secret put MEDIA_HMAC_KEY      # any long random string
+#   npx wrangler secret put ACCESS_TOKEN        # recommended, so strangers can't spend your credits
+#   npx wrangler secret put NANOAPI_API_KEY     # optional, puts the template audio back

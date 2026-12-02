@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo to Meme Video</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { --bg:#0f0f12; --card:#18181d; --line:#2a2a31; --text:#ececf1; --muted:#9a9aa6; --accent:#f2c14e; --err:#ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  main { max-width:640px; margin:0 auto; padding:32px 16px 64px; }
+  h1 { font-size:28px; margin:0 0 4px; }
+  p.sub { color:var(--muted); margin:0 0 24px; }
+  form, .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; }
+  label { display:block; font-weight:600; margin:16px 0 6px; }
+  label:first-child { margin-top:0; }
+  .hint { color:var(--muted); font-size:13px; font-weight:400; }
+  input[type=text], input[type=password], input[type=number], select { width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--line); background:#111116; color:var(--text); font:inherit; }
+  input[type=file] { width:100%; color:var(--muted); }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .check { display:flex; gap:10px; align-items:flex-start; font-weight:400; }
+  .check input { margin-top:4px; }
+  button { margin-top:20px; width:100%; padding:12px; border:0; border-radius:8px; background:var(--accent); color:#111; font:600 16px system-ui; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:wait; }
+  #status { margin-top:16px; color:var(--muted); min-height:1.5em; }
+  #status.err { color:var(--err); }
+  video { width:100%; max-width:360px; display:block; margin:12px auto; border-radius:10px; background:#000; }
+  .card { margin-top:20px; display:none; text-align:center; }
+  a { color:var(--accent); }
+  footer { margin-top:32px; color:var(--muted); font-size:14px; text-align:center; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Photo to Meme Video</h1>
+  <p class="sub">Put the person from one photo into a short template video. Runs on your own Cloudflare account and your own model API key.</p>
+
+  <form id="f">
+    <div id="tokenBox" hidden>
+      <label for="token">Access token <span class="hint">(set by whoever deployed this)</span></label>
+      <input id="token" type="password" autocomplete="off">
+    </div>
+
+    <label for="photo">Photo <span class="hint">JPG, PNG or WebP, one clear face, up to 10 MB</span></label>
+    <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" required>
+
+    <label for="template">Template video <span class="hint">MP4, MOV or WebM, 2–15 s, up to 50 MB</span></label>
+    <input id="template" name="template" type="file" accept="video/mp4,video/quicktime,video/webm" required>
+
+    <label for="who">Who to replace in the template <span class="hint">describe clothes and position</span></label>
+    <input id="who" name="who" type="text" placeholder="the man in the pink shirt and black sunglasses at the center">
+
+    <div class="row">
+      <div>
+        <label for="resolution">Resolution</label>
+        <select id="resolution" name="resolution"><option>480p</option><option>720p</option></select>
+      </div>
+      <div>
+        <label for="duration">Output seconds</label>
+        <input id="duration" name="duration" type="number" min="4" max="15" value="10">
+      </div>
+    </div>
+
+    <label class="check"><input id="consent" type="checkbox" required> <span>This is my photo, or I have the person's permission. They are 18+, the photo has no nudity, and I won't use the video to impersonate or deceive anyone.</span></label>
+
+    <button id="go" type="submit">Make the video</button>
+    <div id="status" role="status"></div>
+  </form>
+
+  <div class="card" id="result">
+    <video id="out" controls playsinline></video>
+    <a id="dl" href="#" download>Download MP4</a>
+    <p class="hint">Label the video as AI-generated when you post it.</p>
+  </div>
+
+  <footer>
+    Open source on GitHub · Want the Bulin 47 freestyle with no setup and no API key? Try the hosted version at <a href="https://bulin47aivid.com/">bulin47aivid.com</a>.
+  </footer>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const statusEl = $('status');
+let cfg = { needsToken: false, canMerge: false };
+
+function say(msg, err) { statusEl.textContent = msg; statusEl.classList.toggle('err', !!err); }
+function headers() {
+  const h = {};
+  const t = $('token').value.trim();
+  if (t) h['x-access-token'] = t;
+  return h;
+}
+async function api(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { ...(opts.headers || {}), ...headers() } });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function poll(taskId, kind, label) {
+  const started = Date.now();
+  for (;;) {
+    const t = await api(`/api/jobs/${encodeURIComponent(taskId)}?kind=${kind}`);
+    if (t.status === 'succeeded') return t.outputUrl;
+    if (t.status === 'failed') throw new Error(t.error || 'The model could not make this video.');
+    const s = Math.round((Date.now() - started) / 1000);
+    say(`${label}… ${t.status}, ${s}s`);
+    await sleep(15000);
+  }
+}
+
+function show(url) {
+  $('out').src = url;
+  $('dl').href = url;
+  $('result').style.display = 'block';
+}
+
+$('f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('go').disabled = true;
+  $('result').style.display = 'none';
+  try {
+    try { localStorage.setItem('ptmv.token', $('token').value); } catch {}
+    const fd = new FormData();
+    fd.append('photo', $('photo').files[0]);
+    fd.append('template', $('template').files[0]);
+    fd.append('who', $('who').value);
+    fd.append('resolution', $('resolution').value);
+    fd.append('duration', $('duration').value);
+    fd.append('consent', $('consent').checked ? 'yes' : '');
+    say('Uploading…');
+    const job = await api('/api/jobs', { method: 'POST', body: fd });
+    let url = await poll(job.taskId, job.kind, 'Rendering (usually 2–5 minutes)');
+    if (cfg.canMerge) {
+      say('Adding the original audio…');
+      const m = await api('/api/merge', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ videoUrl: url, templateKey: job.templateKey }) });
+      url = await poll(m.taskId, m.kind, 'Adding audio');
+    }
+    show(url);
+    say(cfg.canMerge ? 'Done.' : 'Done. This video is silent; see the README to add the template audio back.');
+  } catch (err) {
+    say(err.message || String(err), true);
+  } finally {
+    $('go').disabled = false;
+  }
+});
+
+(async () => {
+  try { $('token').value = localStorage.getItem('ptmv.token') || ''; } catch {}
+  try { cfg = await (await fetch('/api/config')).json(); } catch {}
+  $('tokenBox').hidden = !cfg.needsToken;
+})();
+</script>
+</body>
+</html>

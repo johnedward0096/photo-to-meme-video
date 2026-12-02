@@ -1,0 +1,5 @@
+# Copy to .dev.vars for `npm run dev`. Never commit .dev.vars.
+KIE_API_KEY=your-kie-api-key
+MEDIA_HMAC_KEY=any-long-random-string
+ACCESS_TOKEN=pick-a-password
+# NANOAPI_API_KEY=optional-for-audio-merge
